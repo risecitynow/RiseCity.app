@@ -1,0 +1,7 @@
+/* Web-only: safe-area spacing inherited from Glass; prevent iOS input zoom. */
+#rise-pwa-tools [hidden]{display:none!important}
+#rise-pwa-reminder{position:fixed;z-index:50;left:50%;transform:translateX(-50%);bottom:calc(152px + env(safe-area-inset-bottom,0px));width:min(350px,calc(100% - 32px));box-sizing:border-box;background:#f7f3ef;color:#151515;padding:16px;border:1px solid #999;border-radius:22px;box-shadow:0 8px 40px #0004}
+#rise-pwa-reminder p{margin:5px 0 10px}
+html[data-rise-theme=dark] #rise-pwa-reminder{background:#101010;color:#fff;border-color:#555}
+@supports (-webkit-touch-callout:none){input,textarea,select{font-size:16px!important}button{-webkit-tap-highlight-color:transparent}}
+@media (min-width:800px){main{max-width:760px}nav{max-width:560px}}

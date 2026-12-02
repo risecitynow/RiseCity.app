@@ -1,0 +1,14 @@
+RISE CITY — BIBLE TRANSLATION NOTICES
+
+King James Version (KJV): public domain in the United States. Review territorial rights before publishing globally.
+
+Literal Standard Version (LSV): copyright © 2020 Covenant Press (Covanet Press as listed on eBible.org) and the Covenant Christian Coalition. Licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
+https://creativecommons.org/licenses/by-sa/4.0/
+https://www.lsvbible.com/p/get-lsv.html
+https://ebible.org/bible/details.php?id=englsv
+The source verse-per-line data is converted to JSON and formatted for display. Verse wording is not intentionally changed. The JSON scripture data is distributed under CC BY-SA 4.0; no endorsement by the translation copyright holders is implied. This license notice applies to the LSV scripture data, not unrelated Rise City content or software.
+
+Reina-Valera 1909 (RV1909): Reina y Valera. Dominio público (public domain).
+https://ebible.org/details.php?id=spaRV1909
+
+The Bible datasets are fetched at build time; all reading and search are local on the device. The source URLs are recorded in the generated JSON files.

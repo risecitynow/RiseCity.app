@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "now.risecity.app",
+      "sha256_cert_fingerprints": [
+        "5B:E0:00:FB:56:FD:E4:98:78:8E:20:CA:79:87:89:63:5F:EF:88:37:B2:FD:85:5C:0A:51:75:1B:F8:B2:8E:EA"
+      ]
+    }
+  }
+]

@@ -1,0 +1,3 @@
+self.addEventListener('install',()=>self.skipWaiting());
+self.addEventListener('push',event=>{try{const p=event.data.json();if(typeof p.title!=='string'||typeof p.body!=='string')return;event.waitUntil(self.registration.showNotification(p.title,{body:p.body,icon:'/brand/rise-city-app-icon.png',tag:'rise-broadcast-'+p.id,data:{url:'/'}}));}catch{}});
+self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil((async()=>{const all=await self.clients.matchAll({type:'window',includeUncontrolled:true});const app=all.find(c=>new URL(c.url).origin===self.location.origin&&!new URL(c.url).pathname.startsWith('/rise-alerts/'));if(app){await app.focus();return;}await self.clients.openWindow('/');})());});

@@ -46,23 +46,46 @@
     });
   }
   function init() {
-    const root = document.createElement('div');
-    root.style.cssText = 'position:fixed;bottom:calc(12px + env(safe-area-inset-bottom, 0px));right:12px;max-width:calc(100vw - 24px);z-index:2147483000;font:14px/1.5 system-ui,sans-serif;color:#111';
-    const panel = document.createElement('section');
-    panel.setAttribute('aria-label','Analytics preferences');
-    panel.style.cssText = 'background:#fff;color:#111;padding:16px;border:1px solid #ccc;border-radius:12px;box-shadow:0 4px 20px #0002;max-width:340px;';
-    const heading = document.createElement('strong'); heading.textContent = 'Analytics preferences';
-    const message = document.createElement('p'); message.textContent = 'Allow optional Google Analytics to help us improve Rise City? You can change your choice at any time.';
-    message.style.margin = '8px 0 12px';
-    const buttons = document.createElement('div'); buttons.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
-    function button(label,fn) { const b=document.createElement('button'); b.type='button'; b.textContent=label; b.style.cssText='font:inherit;cursor:pointer;padding:8px 12px;border:1px solid #777;border-radius:8px;background:white;color:#111'; b.addEventListener('click',fn); return b; }
-    const prefs=button('Analytics preferences',()=>{panel.hidden=false;prefs.hidden=true;});
-    prefs.style.fontSize='12px';
-    function choose(yes) { save(yes?'yes':'no'); if(yes) enable(); else disable(); panel.hidden=true;prefs.hidden=false; }
-    buttons.append(button('Decline',()=>choose(false)),button('Allow analytics',()=>choose(true)));
-    panel.append(heading,message,buttons);root.append(panel,prefs);document.body.append(root);
-    const state=read(); panel.hidden=state==='yes'||state==='no';prefs.hidden=!panel.hidden;
-    if(state==='yes') enable();else disable();
+    // No consent popup or floating preferences button.
+    const state = read();
+    if (state === 'yes') enable();
+    else if (state === 'no') disable();
+    else window['ga-disable-' + ID] = true;
+    // Optional preferences are shown only on the app's existing More/settings screen.
+    if (APP) {
+      const renderPreferences = () => {
+        const main = document.querySelector('main[data-screen="more"]');
+        if (!main || main.querySelector('#rise-analytics-settings')) return;
+        const panel = document.createElement('section');
+        panel.id = 'rise-analytics-settings';
+        panel.className = 'panel';
+        const title = document.createElement('h2');
+        title.textContent = 'Privacy preferences';
+        const status = document.createElement('p');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'bible-btn';
+        const refresh = () => {
+          const on = read() === 'yes';
+          status.textContent = on ? 'Optional analytics are enabled on this browser.' : 'Optional analytics are disabled on this browser.';
+          button.textContent = on ? 'Disable analytics' : 'Enable analytics';
+        };
+        button.addEventListener('click', () => {
+          const on = read() === 'yes';
+          save(on ? 'no' : 'yes');
+          if (on) disable(); else enable();
+          refresh();
+        });
+        panel.append(title, status, button);
+        main.append(panel);
+        refresh();
+      };
+      const appRoot = document.getElementById('app');
+      if (appRoot) {
+        new MutationObserver(renderPreferences).observe(appRoot, {childList:true,subtree:true});
+        renderPreferences();
+      }
+    }
     // Only manually annotated public website links, never arbitrary DOM text or URLs.
     if (!APP) document.addEventListener('click',e=>{
       if (!granted || !started || !(e.target instanceof Element)) return;

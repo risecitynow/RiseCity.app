@@ -1,4 +1,4 @@
-import {MAX_DOCUMENT} from './document-upload.mjs';
+import {MAX_DOCUMENT} from './document-upload.mjs?v=upload-reliable-2';
 export {MAX_DOCUMENT};
 const MAX_FILE=50*1024*1024;
 let mammothReady;

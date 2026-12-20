@@ -1,16 +1,29 @@
 import {createStudioSession} from './studio-session.mjs';
-import {MAX_DOCUMENT,uploadDocument,publishDocument} from './document-upload.mjs';
+import {MAX_DOCUMENT,uploadDocument,publishDocument} from './document-upload.mjs?v=upload-reliable-2';
+import {CONCORDANCE_ADMIN,DOCUMENT_TIMEOUT_MS,isDocumentAction,createDocumentTransport} from './document-transport.mjs?v=upload-reliable-2';
+const documentTransport=createDocumentTransport();
 if(window.top!==window.self){document.body.replaceChildren();throw Error('Studio must be opened directly.');}
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const project='https://mssbfmezqrkphriirvpm.supabase.co';let cfg=null,busy=false,active='overview',page=1,users=[],training=[],feedback=[],draft=null,refs=[],versionsCache=[],docDraft=null,docView=null,docImportSerial=0,request=0;const titles={overview:'Overview',accounts:'User accounts',comms:'Communications',training:'Training library',guidelines:'Doctrinal guidance',feedback:'Feedback review',playground:'AI playground',audit:'Activity log'};
 const status=s=>{$('status').textContent=s||'';};const content=html=>{$('content').innerHTML=html;};const when=s=>s?new Date(s).toLocaleString():'—';const metric=(name,value)=>`<div class="metric"><span>${esc(name)}</span><strong>${esc(value)}</strong></div>`;const empty=s=>`<p class="muted">${esc(s)}</p>`;const btn=(label,action,id='',cls='secondary')=>`<button type="button" class="${cls}" data-action="${action}" data-id="${esc(id)}">${esc(label)}</button>`;const counts=s=>Object.fromEntries((s||[]).map(x=>[x.status,Number(x.total)]));
 async function config(){if(!cfg){const r=await fetch('/community-config.json',{cache:'no-store'});cfg=await r.json();if(cfg.url!==project||typeof cfg.publishableKey!=='string')throw Error('Invalid auth configuration');}return cfg;}
-async function fetchJSON(url,body,headers={}){let r;try{r=await fetch(url,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),signal:AbortSignal.timeout(35000)});}catch(e){throw Error(e.name==='TimeoutError'||e.name==='AbortError'?'The service took too long to respond. Please retry.':'Could not connect to Rise City services. Check your connection and retry.');}let d;try{d=await r.json();}catch{throw Error('Service is not available yet.');}if(!r.ok){const error=Error(d.error_description||d.error||'Request failed');error.status=r.status;throw error;}return d;}
+async function fetchJSON(url,body,headers={},timeout=35000){let r;try{r=await fetch(url,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(timeout)});}catch(e){const timed=e.name==='TimeoutError'||e.name==='AbortError';throw Object.assign(Error(timed?'The connection timed out. Saved sections can be resumed.':'Could not connect to Rise City services. Check your connection and retry.'),{status:timed?408:503});}let d;try{d=await r.json();}catch{throw Object.assign(Error('Service is not available yet.'),{status:r.status>=400?r.status:502});}if(!r.ok){const error=Error(d.error_description||d.error||'Request failed');error.status=r.status;throw error;}return d;}
 const session=createStudioSession({renew:async refresh=>{const c=await config();return fetchJSON(project+'/auth/v1/token?grant_type=refresh_token',{refresh_token:refresh},{apikey:c.publishableKey});},onExpired:()=>logout('Your four-hour Studio session has ended. Sign in again.')});
-async function api(service,action,data={}){const c=await config(),token=await session.token();const payload=service==='ai'?{action:'concordance',payload:{action,...data}}:service==='playground'?{action:'concordance_ask',payload:data}:{action,...data};return fetchJSON(project+'/functions/v1/'+(service==='broadcast'?'rise-broadcast':'rise-studio'),payload,{apikey:c.publishableKey,authorization:'Bearer '+token});}
+async function api(service,action,data={}){
+ const c=await config();
+ const auth=async()=>{if(!session.active())throw Object.assign(Error('Your Studio session has ended.'),{status:401});return {authorization:'Bearer '+await session.token()};};
+ const payload=service==='ai'?{action:'concordance',payload:{action,...data}}:service==='playground'?{action:'concordance_ask',payload:data}:{action,...data};
+ const endpoint=project+'/functions/v1/'+(service==='broadcast'?'rise-broadcast':'rise-studio');
+ const document=service==='ai'&&isDocumentAction(action);
+ const relay=async()=>fetchJSON(endpoint,payload,{apikey:c.publishableKey,...await auth()},document?DOCUMENT_TIMEOUT_MS:35000);
+ // Only the fixed Concordance Worker receives the same verified owner JWT.
+ // The Worker checks ownership independently, just as it does for the relay.
+ if(document)return documentTransport.request(action,relay,async()=>fetchJSON(CONCORDANCE_ADMIN,{action,...data},await auth(),DOCUMENT_TIMEOUT_MS),()=>{if(session.active()){const msg="Connection interrupted. Switching to the alternate secure connection…";const uploadStatus=$('doc-import-status');if(action==='doc_save'&&uploadStatus)uploadStatus.textContent=msg;else status(msg);}});
+ return relay();
+}
 // Recheck absolute expiry when returning from sleep or a background tab.
 for(const type of ['pointerdown','keydown','visibilitychange'])document.addEventListener(type,()=>session.active());window.addEventListener('focus',()=>session.active());
-function logout(reason){session.clear();busy=false;request++;$('studio').hidden=true;$('login').hidden=false;$('content').replaceChildren();$('login-form').reset();users=[];training=[];feedback=[];refs=[];draft=null;docDraft=null;docView=null;versionsCache=[];docImportSerial++;status('');$('login-error').textContent=typeof reason==='string'?reason:'';}
+function logout(reason){documentTransport.reset();session.clear();busy=false;request++;$('studio').hidden=true;$('login').hidden=false;$('content').replaceChildren();$('login-form').reset();users=[];training=[];feedback=[];refs=[];draft=null;docDraft=null;docView=null;versionsCache=[];docImportSerial++;status('');$('login-error').textContent=typeof reason==='string'?reason:'';}
 $('login-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),button=e.submitter;button.disabled=true;$('login-error').textContent='';try{const c=await config();const d=await fetchJSON(project+'/auth/v1/token?grant_type=password',{email:f.get('email'),password:f.get('password')},{apikey:c.publishableKey});e.target.reset();session.start(d);await api('studio','authorize');if(!session.active())throw Error('Session expired');$('login').hidden=true;$('studio').hidden=false;await go('overview');}catch(e){logout();$('login-error').textContent='Sign-in failed or this account is not authorized for Studio.';}finally{button.disabled=false;}};
 $('logout').onclick=logout;$('refresh').onclick=()=>{if(!busy)void go(active);};
 $('nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(b&&!busy)void go(b.dataset.tab);};
@@ -37,7 +50,7 @@ function bindDocuments(){
   if(busy||!files?.length)return;if(files.length!==1){$('doc-import-status').textContent='Select one document at a time for review.';return;}
   if(form.elements.content.value.trim()&&!confirm('Replace the text in this unsaved document draft?'))return;
   const serial=++docImportSerial;setBusy(true);$('doc-import-status').textContent='Extracting text on this device…';
-  try{const {extractDocument}=await import('./document-import.mjs');const result=await extractDocument(files[0],msg=>{if(serial===docImportSerial&&$('doc-import-status'))$('doc-import-status').textContent=msg;});
+  try{const {extractDocument}=await import('./document-import.mjs?v=upload-reliable-2');const result=await extractDocument(files[0],msg=>{if(serial===docImportSerial&&$('doc-import-status'))$('doc-import-status').textContent=msg;});
    if(serial!==docImportSerial||!session.active()||!form.isConnected)return;
    if(!docDraft?.resume)form.elements.title.value=result.title;form.elements.content.value=result.content;sync();$('doc-import-status').textContent='Text extracted. Review it and save the draft before publishing.';
   }catch(e){if(serial===docImportSerial&&$('doc-import-status'))$('doc-import-status').textContent=e.message;}
@@ -80,7 +93,7 @@ $('content').onsubmit=async e=>{e.preventDefault();if(busy)return;setBusy(true);
   await uploadDocument((action,data)=>api('ai',action,data),docDraft,p=>{
    if(!session.active()||!progress?.isConnected)return;
    progress.hidden=false;progress.max=p.total;progress.value=p.done;
-   message.textContent=p.stage==='preparing'?'Preparing document sections…':p.stage==='saved'?'All sections saved.':('Uploading section '+Math.min(p.done+1,p.total)+' of '+p.total+'… ('+Math.round(p.done/p.total*100)+'%)');
+   message.textContent=p.stage==='preparing'?'Preparing document sections…':p.stage==='connecting'?'Connecting securely to the document service…':p.stage==='verifying'?'Verifying all transferred sections…':p.stage==='saved'?'All sections saved.':('Uploading section '+Math.min(p.done+1,p.total)+' of '+p.total+'… ('+Math.round(p.done/p.total*100)+'%)');
   });
   if(!session.active())return;
   docDraft=null;await go('guidelines');status('Document draft saved. Review and publish to make it available to Concordance.');

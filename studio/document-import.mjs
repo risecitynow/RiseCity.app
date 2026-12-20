@@ -37,5 +37,8 @@ export async function extractDocument(file,onProgress=()=>{}){
  text=text.replace(/\u0000/g,'').replace(/\r\n?/g,'\n').trim();
  if(text.length<20)throw Error('No readable text found. Scanned PDFs need OCR first, or paste their text into the draft.');
  if(text.length>MAX_DOCUMENT)throw Error('The extracted text exceeds 3,000,000 characters. Nothing has been saved.');
- return {title:file.name.replace(/\.[^.]+$/,'').slice(0,160),content:text};
+ return {title:documentTitleFromFilename(file.name),content:text};
 }
+
+// Start with a readable, editable title instead of a raw filename.
+export function documentTitleFromFilename(name){return String(name).replace(/\.[^.]+$/,'').replace(/^\d+_+/,'').replace(/_+/g,' ').replace(/\s+/g,' ').trim().slice(0,160);}
